@@ -43,3 +43,15 @@ A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay set
 
 5. **Swagger Documentation:**
    Visit `http://localhost:3000/api/docs` in your browser.
+
+## Admin Panel (React)
+
+A React + Vite + Tailwind admin console lives in `admin/`. It talks to this API at `/api/v1` (Vite proxies `/api` to `localhost:3000` in dev).
+
+```bash
+npm run seed:admin          # create the SUPER_ADMIN from ADMIN_EMAIL / ADMIN_PASSWORD
+npm start                   # API on :3000
+cd admin && npm install && npm run dev   # admin on :5173
+```
+
+Pages: Dashboard, Settlements (create/edit/publish + eligibility questions & rules), Tracked Claims (status pipeline with history), Users (activate/deactivate, roles for SUPER_ADMIN), Categories, Audit Logs.
