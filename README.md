@@ -1,0 +1,45 @@
+# ClaimPay Backend API & Database Specification
+
+A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay settlement tracking, eligibility verification, and claims management platform.
+
+## Features
+- **API Spec & Architecture:** RESTful endpoints following the `/api/v1` base route and standard response convention `{ success, data, message, error }`.
+- **Interactive Documentation:** OpenAPI 3.0 (Swagger UI) at `/api/docs`.
+- **Authentication & Security:** JWT tokens with bcrypt hashing and Role-Based Access Control (`USER`, `ADMIN`, `SUPER_ADMIN`).
+- **Settlement & Claims Management:** Category filtering, search, and settlement details.
+- **Eligibility Engine:** Questionnaires and rule evaluation for user qualification.
+- **Tracked User Claims:** Status tracking (`FILED`, `UNDER_REVIEW`, `APPROVED`, `PAID`, `REJECTED`, `COMPLETED`) with audit history.
+- **Auto-Fill Data:** Reusable user profiles and multiple saved addresses.
+- **In-App Subscriptions:** Verification endpoints for Apple App Store and Google Play receipts/webhooks.
+- **Push Notifications:** Device token registration and user delivery preferences.
+- **Admin Dashboard:** Moderation endpoints, metrics, and audit logs.
+
+## Setup Instructions
+
+1. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+2. **Configure Environment:**
+   Copy `.env.example` to `.env` and set your PostgreSQL credentials and JWT secret:
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **Initialize Database:**
+   ```bash
+   psql -U postgres -d claimpay -f sql/schema.sql
+   ```
+
+4. **Run the Application:**
+   ```bash
+   # Development with automatic reloading
+   npm run dev
+
+   # Production
+   npm start
+   ```
+
+5. **Swagger Documentation:**
+   Visit `http://localhost:3000/api/docs` in your browser.
