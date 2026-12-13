@@ -166,6 +166,44 @@ router.patch('/claims/:id', ...adminOnly, adminController.updateClaim);
 
 /**
  * @swagger
+ * /admin/claims/{id}:
+ *   get:
+ *     summary: Settlement with what is still missing before publishing and its last update
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Settlement
+ */
+router.get('/claims/:id', ...adminOnly, adminController.getClaim);
+
+/**
+ * @swagger
+ * /admin/claims/{id}/checked:
+ *   post:
+ *     summary: Record that staff checked for news on this settlement (sends nothing)
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Check recorded
+ */
+router.post('/claims/:id/checked', ...adminOnly, adminController.markClaimChecked);
+
+/**
+ * @swagger
  * /admin/claims/{id}/questions:
  *   get:
  *     summary: List eligibility questions for a claim (including inactive)
@@ -385,7 +423,7 @@ router.patch('/categories/:id', ...adminOnly, adminController.updateCategory);
  *     parameters:
  *       - in: query
  *         name: status
- *         schema: { type: string, enum: [FILED, UNDER_REVIEW, APPROVED, PAID, REJECTED, COMPLETED] }
+ *         schema: { type: string, enum: [READY_TO_FILE, FILED, UNDER_REVIEW, PROCESSING, PAID] }
  *       - in: query
  *         name: search
  *         schema: { type: string }
@@ -394,6 +432,48 @@ router.patch('/categories/:id', ...adminOnly, adminController.updateCategory);
  *         description: List of tracked claims
  */
 router.get('/my-claims', ...adminOnly, adminController.listUserClaims);
+
+/**
+ * @swagger
+ * /admin/my-claims/{id}/notes:
+ *   get:
+ *     summary: Private staff notes on a tracked claim
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Notes, newest first
+ *   post:
+ *     summary: Save a private note without changing the status
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [body]
+ *             properties:
+ *               body: { type: string }
+ *     responses:
+ *       201:
+ *         description: Note saved
+ */
+router.get('/my-claims/:id/notes', ...adminOnly, adminController.listUserClaimNotes);
+router.post('/my-claims/:id/notes', ...adminOnly, adminController.addUserClaimNote);
 
 /**
  * @swagger
@@ -461,5 +541,91 @@ router.get('/users', ...adminOnly, adminController.listUsers);
  *         description: User updated
  */
 router.patch('/users/:id', ...adminOnly, adminController.updateUser);
+
+/**
+ * @swagger
+ * /admin/users/{id}:
+ *   get:
+ *     summary: Customer record with address, plan, devices and tracked claims
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Customer record
+ */
+router.get('/users/:id', ...adminOnly, adminController.getUser);
+
+/**
+ * @swagger
+ * /admin/notifications:
+ *   get:
+ *     summary: Sent notifications, newest first
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: claim_id
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Sent notifications and which delivery providers are connected
+ *   post:
+ *     summary: Send a notification to an audience
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title, message, audience, channels]
+ *             properties:
+ *               title: { type: string }
+ *               message: { type: string }
+ *               audience: { type: string, enum: [ALL, SETTLEMENT, CUSTOM] }
+ *               claim_id: { type: string, format: uuid }
+ *               stages: { type: array, items: { type: string, enum: [READY_TO_FILE, FILED, UNDER_REVIEW, PROCESSING, PAID] } }
+ *               channels: { type: array, items: { type: string, enum: [IN_APP, PUSH, EMAIL] } }
+ *     responses:
+ *       201:
+ *         description: Sent
+ */
+router.get('/notifications', ...adminOnly, adminController.listBroadcasts);
+router.post('/notifications', ...adminOnly, adminController.sendBroadcast);
+
+/**
+ * @swagger
+ * /admin/notifications/audience:
+ *   get:
+ *     summary: How many customers an audience would reach
+ *     tags: [Admin Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: audience
+ *         required: true
+ *         schema: { type: string, enum: [ALL, SETTLEMENT, CUSTOM] }
+ *       - in: query
+ *         name: claim_id
+ *         schema: { type: string, format: uuid }
+ *       - in: query
+ *         name: stages
+ *         description: Comma-separated tracking stages
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Recipient count
+ */
+router.get('/notifications/audience', ...adminOnly, adminController.previewAudience);
 
 module.exports = router;

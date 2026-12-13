@@ -60,8 +60,17 @@ const swaggerDefinition = {
           payout_amount: { type: 'string' },
           status: { type: 'string', enum: ['PUBLISHED', 'ARCHIVED', 'DRAFT'] },
           eligibility_required: { type: 'boolean' },
-          external_url: { type: 'string', format: 'uri' },
-          content: { type: 'object' }
+          external_url: { type: 'string', format: 'uri', description: 'Official claim form / direct filing link' },
+          content: { type: 'object' },
+          listing_type: { type: 'string', example: 'Class Action' },
+          summary: { type: 'string' },
+          qualify_points: { type: 'array', items: { type: 'string' } },
+          company_website: { type: 'string', format: 'uri', description: 'Used to look up the company logo' },
+          settlement_website: { type: 'string', format: 'uri' },
+          administrator_name: { type: 'string' },
+          case_filed_date: { type: 'string', format: 'date', nullable: true },
+          case_number: { type: 'string' },
+          filing_open: { type: 'boolean', readOnly: true, description: 'False once the deadline has passed' }
         }
       },
       UserClaim: {
@@ -70,9 +79,11 @@ const swaggerDefinition = {
           id: { type: 'string', format: 'uuid' },
           user_id: { type: 'string', format: 'uuid' },
           claim_id: { type: 'string', format: 'uuid' },
-          status: { type: 'string', enum: ['FILED', 'UNDER_REVIEW', 'APPROVED', 'PAID', 'REJECTED', 'COMPLETED'] },
-          reference_number: { type: 'string' },
-          submitted_at: { type: 'string', format: 'date-time' },
+          status: { type: 'string', enum: ['READY_TO_FILE', 'FILED', 'UNDER_REVIEW', 'PROCESSING', 'PAID'] },
+          reference_number: { type: 'string', description: 'Official confirmation number' },
+          submitted_at: { type: 'string', format: 'date-time', nullable: true, description: 'Date the user actually filed' },
+          paid_amount: { type: 'number', nullable: true },
+          paid_reported_at: { type: 'string', format: 'date-time', nullable: true },
           completed_at: { type: 'string', format: 'date-time', nullable: true },
           notes: { type: 'string' }
         }

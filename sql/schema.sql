@@ -66,8 +66,17 @@ CREATE TABLE IF NOT EXISTS claims (
     payout_amount VARCHAR(100),
     status VARCHAR(50) NOT NULL DEFAULT 'PUBLISHED' CHECK (status IN ('PUBLISHED', 'ARCHIVED', 'DRAFT')),
     eligibility_required BOOLEAN NOT NULL DEFAULT true,
-    external_url TEXT,
+    external_url TEXT, -- official claim form / direct filing link
     content JSONB DEFAULT '{}',
+    listing_type VARCHAR(50),
+    summary TEXT,
+    qualify_points JSONB NOT NULL DEFAULT '[]',
+    company_website TEXT,
+    settlement_website TEXT,
+    administrator_name VARCHAR(255),
+    case_filed_date DATE,
+    case_number VARCHAR(100),
+    last_checked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -79,6 +88,7 @@ CREATE TABLE IF NOT EXISTS eligibility_questions (
     question_text TEXT NOT NULL,
     question_type VARCHAR(40) NOT NULL CHECK (question_type IN ('YES_NO', 'SINGLE_CHOICE', 'MULTI_CHOICE', 'TEXT', 'DATE')),
     options JSONB DEFAULT '[]',
+    qualifying_answers JSONB NOT NULL DEFAULT '[]',
     display_order INT NOT NULL DEFAULT 0,
     is_required BOOLEAN NOT NULL DEFAULT true,
     is_active BOOLEAN NOT NULL DEFAULT true,
@@ -124,11 +134,14 @@ CREATE TABLE IF NOT EXISTS user_claims (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     claim_id UUID NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
-    status VARCHAR(50) NOT NULL DEFAULT 'FILED' CHECK (status IN ('FILED', 'UNDER_REVIEW', 'APPROVED', 'PAID', 'REJECTED', 'COMPLETED')),
-    reference_number VARCHAR(100),
-    submitted_at TIMESTAMPTZ DEFAULT NOW(),
+    status VARCHAR(50) NOT NULL DEFAULT 'FILED' CHECK (status IN ('READY_TO_FILE', 'FILED', 'UNDER_REVIEW', 'PROCESSING', 'PAID')),
+    reference_number VARCHAR(100), -- official confirmation number
+    submitted_at TIMESTAMPTZ, -- date the user actually filed; created_at is when tracking started
     completed_at TIMESTAMPTZ,
     notes TEXT,
+    status_updated_at TIMESTAMPTZ, -- last status change made by staff
+    paid_amount NUMERIC(12, 2),
+    paid_reported_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE(user_id, claim_id)
@@ -141,6 +154,14 @@ CREATE TABLE IF NOT EXISTS user_claim_status_history (
     new_status VARCHAR(50) NOT NULL,
     changed_by UUID REFERENCES users(id),
     notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_claim_notes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_claim_id UUID NOT NULL REFERENCES user_claims(id) ON DELETE CASCADE,
+    author_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    body TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -194,6 +215,19 @@ CREATE TABLE IF NOT EXISTS user_notification_preferences (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS notification_broadcasts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    audience VARCHAR(20) NOT NULL CHECK (audience IN ('ALL', 'SETTLEMENT', 'CUSTOM')),
+    claim_id UUID REFERENCES claims(id) ON DELETE SET NULL,
+    stages JSONB NOT NULL DEFAULT '[]',
+    channels JSONB NOT NULL DEFAULT '[]',
+    recipient_count INT NOT NULL DEFAULT 0,
+    sent_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 12. Audit Logs
 CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -216,3 +250,5 @@ CREATE INDEX IF NOT EXISTS idx_user_claims_claim ON user_claims(claim_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_user_status ON subscriptions(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_user_claim_notes_claim ON user_claim_notes(user_claim_id);
+CREATE INDEX IF NOT EXISTS idx_notification_broadcasts_claim ON notification_broadcasts(claim_id, created_at DESC);

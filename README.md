@@ -31,6 +31,10 @@ A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay set
    ```bash
    psql -U postgres -d claimpay -f sql/schema.sql
    ```
+   An existing database also needs the migrations in `sql/migrations/`, in order (each is safe to re-run):
+   ```bash
+   psql -U postgres -d claimpay -f sql/migrations/001_admin_revisions.sql
+   ```
 
 4. **Run the Application:**
    ```bash

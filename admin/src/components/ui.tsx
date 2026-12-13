@@ -38,7 +38,7 @@ export function Button({
 }
 
 const fieldCls =
-  'block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-brand-600 outline-none'
+  'block rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-brand-600 outline-none'
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -50,14 +50,17 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
+// Fields fill their container unless the caller gives them a width
+const width = (className?: string) => (/(^|\s)w-/.test(className ?? '') ? null : 'w-full')
+
 export const Input = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => (
-  <input className={cx(fieldCls, className)} {...p} />
+  <input className={cx(fieldCls, width(className), className)} {...p} />
 )
 export const Textarea = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
-  <textarea className={cx(fieldCls, className)} rows={3} {...p} />
+  <textarea className={cx(fieldCls, width(className), className)} rows={3} {...p} />
 )
 export const Select = ({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => (
-  <select className={cx(fieldCls, 'pr-8', className)} {...p} />
+  <select className={cx(fieldCls, width(className), 'pr-8', className)} {...p} />
 )
 
 const TONES = {
