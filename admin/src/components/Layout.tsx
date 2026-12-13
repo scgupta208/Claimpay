@@ -8,9 +8,13 @@ const NAV = [
   { to: '/settlements', label: 'Settlements', icon: 'M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v14l-4-2-3 2-3-2-4 2V6a2 2 0 012-2z' },
   { to: '/tracked-claims', label: 'Tracked Claims', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
   { to: '/users', label: 'Users', icon: 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9m10-4.1a3 3 0 11-6 0 3 3 0 016 0zM9 7a3 3 0 11-6 0 3 3 0 016 0z' },
-  { to: '/categories', label: 'Categories', icon: 'M4 6h16M4 12h16M4 18h7' },
-  { to: '/audit-logs', label: 'Audit Logs', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+  { to: '/notifications', label: 'Notifications', icon: 'M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9' },
 ]
+const SETTINGS = {
+  to: '/admin-settings',
+  label: 'Admin settings',
+  icon: 'M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
+}
 
 function Icon({ d }: { d: string }) {
   return (
@@ -29,19 +33,19 @@ export default function Layout() {
       <div className="flex items-center gap-2.5 px-5 py-5">
         <img src="/favicon.svg" className="size-8" alt="" />
         <div>
-          <p className="text-sm font-semibold text-white">ClaimPay</p>
+          <p className="text-sm font-semibold text-white">Cashvora</p>
           <p className="text-xs text-slate-400">Admin Console</p>
         </div>
       </div>
-      <nav className="flex-1 space-y-0.5 px-3 py-2">
-        {NAV.map((n) => (
+      <nav className="flex flex-1 flex-col gap-0.5 px-3 py-2">
+        {[...NAV, SETTINGS].map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
             end={n.to === '/'}
             onClick={() => setOpen(false)}
             className={({ isActive }) =>
-              `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              `${n === SETTINGS ? 'mt-auto ' : ''}flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                 isActive ? 'bg-white/10 text-white' : 'hover:bg-white/5 hover:text-white'
               }`
             }
@@ -79,7 +83,7 @@ export default function Layout() {
           <button onClick={() => setOpen(true)} className="rounded p-1 text-slate-600 hover:bg-slate-100" aria-label="Open menu">
             <Icon d="M4 6h16M4 12h16M4 18h16" />
           </button>
-          <span className="text-sm font-semibold">ClaimPay Admin</span>
+          <span className="text-sm font-semibold">Cashvora Admin</span>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <Outlet />

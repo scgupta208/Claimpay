@@ -6,6 +6,7 @@ import AuditLogs from './pages/AuditLogs'
 import Categories from './pages/Categories'
 import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
+import Notifications from './pages/Notifications'
 import SettlementDetail from './pages/SettlementDetail'
 import Settlements from './pages/Settlements'
 import TrackedClaims from './pages/TrackedClaims'
@@ -25,11 +26,14 @@ export default function App() {
         <Route element={<Protected />}>
           <Route index element={<Dashboard />} />
           <Route path="settlements" element={<Settlements />} />
-          <Route path="settlements/:id" element={<SettlementDetail />} />
           <Route path="tracked-claims" element={<TrackedClaims />} />
           <Route path="users" element={<Users />} />
-          <Route path="categories" element={<Categories />} />
-          <Route path="audit-logs" element={<AuditLogs />} />
+          <Route path="settlements/categories" element={<Categories />} />
+          <Route path="settlements/:id" element={<SettlementDetail />} />
+          <Route path="notifications" element={<Notifications />} />
+          <Route path="admin-settings" element={<AuditLogs />} />
+          <Route path="categories" element={<Navigate to="/settlements/categories" replace />} />
+          <Route path="audit-logs" element={<Navigate to="/admin-settings" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

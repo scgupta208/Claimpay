@@ -30,7 +30,7 @@ export default function Login() {
       <div className="hidden flex-1 flex-col justify-between bg-slate-900 p-12 text-white lg:flex">
         <div className="flex items-center gap-2.5">
           <img src="/favicon.svg" className="size-9" alt="" />
-          <span className="text-lg font-semibold">ClaimPay</span>
+          <span className="text-lg font-semibold">Cashvora</span>
         </div>
         <div className="max-w-md">
           <h2 className="text-3xl font-semibold leading-tight">Manage settlements, eligibility and claim payouts in one place.</h2>
@@ -44,7 +44,7 @@ export default function Login() {
           <div>
             <img src="/favicon.svg" className="mb-6 size-10 lg:hidden" alt="" />
             <h1 className="text-2xl font-semibold tracking-tight">Sign in to Admin</h1>
-            <p className="mt-1 text-sm text-slate-500">Use your ClaimPay admin credentials.</p>
+            <p className="mt-1 text-sm text-slate-500">Use your Cashvora admin credentials.</p>
           </div>
           {error && <ErrorBox message={error} />}
           <Field label="Email">

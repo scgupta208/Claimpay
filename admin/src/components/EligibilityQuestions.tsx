@@ -1,16 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
 import { humanize } from '../lib/format'
-import { QUESTION_TYPES, type Question, type QuestionType } from '../lib/types'
+import { QUESTION_TYPES, SCORED_TYPES, YES_NO_ANSWERS, type Question, type QuestionType } from '../lib/types'
 import { useFetch } from '../lib/useFetch'
 import { useToast } from './toast'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, Modal, Select, Textarea, Toggle } from './ui'
 
 const HAS_OPTIONS: QuestionType[] = ['SINGLE_CHOICE', 'MULTI_CHOICE']
+const parseOptions = (text: string) => text.split('\n').map((o) => o.trim()).filter(Boolean)
 
-export default function EligibilityQuestions({ claimId }: { claimId: string }) {
+export default function EligibilityQuestions({ claimId, onChange }: { claimId: string; onChange: () => void }) {
   const toast = useToast()
-  const { data, error, loading, reload } = useFetch(() => api.get<Question[]>(`/admin/claims/${claimId}/questions`), [claimId])
+  const questions = useFetch(() => api.get<Question[]>(`/admin/claims/${claimId}/questions`), [claimId])
+  const { data, error, loading } = questions
+  const reload = () => {
+    questions.reload()
+    onChange()
+  }
   const [editing, setEditing] = useState<Question | 'new' | null>(null)
 
   const toggleActive = async (q: Question) => {
@@ -37,8 +43,10 @@ export default function EligibilityQuestions({ claimId }: { claimId: string }) {
     <Card>
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
         <div>
-          <h2 className="text-sm font-semibold">Eligibility questions</h2>
-          <p className="text-xs text-slate-500">Asked to users in this order before they can track the claim.</p>
+          <h2 className="text-sm font-semibold">Eligibility setup</h2>
+          <p className="text-xs text-slate-500">
+            Ask three questions and set the qualifying answer for each. A customer is eligible when every answer qualifies.
+          </p>
         </div>
         <Button size="sm" onClick={() => setEditing('new')}>
           + Add question
@@ -52,7 +60,7 @@ export default function EligibilityQuestions({ claimId }: { claimId: string }) {
       ) : loading && !data ? (
         <Loading />
       ) : !data?.length ? (
-        <Empty title="No questions yet" description="Add the questions a user must answer to check eligibility." />
+        <Empty title="No questions yet" description="Until questions are set up, customers see “Eligibility check unavailable”." />
       ) : (
         <ol className="divide-y divide-slate-100">
           {data.map((q, i) => (
@@ -62,14 +70,19 @@ export default function EligibilityQuestions({ claimId }: { claimId: string }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-slate-900">{q.question_text}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {q.question_type === 'YES_NO'
+                    ? 'Answers: Yes / No / Unsure'
+                    : `${humanize(q.question_type)}${q.options?.length ? `: ${q.options.join(' / ')}` : ''}`}
+                </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <Badge tone="blue">{humanize(q.question_type)}</Badge>
-                  {q.is_required && <Badge>Required</Badge>}
-                  {q.options?.map((o) => (
-                    <Badge key={o} tone="slate">
-                      {o}
-                    </Badge>
-                  ))}
+                  {!SCORED_TYPES.includes(q.question_type) ? (
+                    <Badge>Not scored</Badge>
+                  ) : q.qualifying_answers.length ? (
+                    <Badge tone="green">Qualifying answer: {q.qualifying_answers.join(' or ')}</Badge>
+                  ) : (
+                    <Badge tone="amber">Qualifying answer not set</Badge>
+                  )}
                 </div>
               </div>
               <div className="flex shrink-0 items-start gap-1">
@@ -119,6 +132,7 @@ function QuestionModal({
   const [options, setOptions] = useState('')
   const [order, setOrder] = useState(1)
   const [required, setRequired] = useState(true)
+  const [qualifying, setQualifying] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastOpen, setLastOpen] = useState(false)
@@ -131,6 +145,7 @@ function QuestionModal({
     setOptions(question?.options?.join('\n') ?? '')
     setOrder(question?.display_order ?? nextOrder)
     setRequired(question?.is_required ?? true)
+    setQualifying(question?.qualifying_answers ?? [])
     setError(null)
   } else if (!open && lastOpen) {
     setLastOpen(false)
@@ -138,13 +153,25 @@ function QuestionModal({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const opts = HAS_OPTIONS.includes(type) ? options.split('\n').map((o) => o.trim()).filter(Boolean) : []
+    const opts = parseOptions(options)
     if (HAS_OPTIONS.includes(type) && opts.length < 2) {
       setError('Add at least two options, one per line.')
       return
     }
+    const answers = HAS_OPTIONS.includes(type) ? qualifying.filter((a) => opts.includes(a)) : type === 'YES_NO' ? qualifying : []
+    if (SCORED_TYPES.includes(type) && !answers.length) {
+      setError('Choose the qualifying answer.')
+      return
+    }
     setSaving(true)
-    const body = { question_text: text, question_type: type, options: opts, display_order: order, is_required: required }
+    const body = {
+      question_text: text,
+      question_type: type,
+      options: HAS_OPTIONS.includes(type) ? opts : [],
+      display_order: order,
+      is_required: required,
+      qualifying_answers: answers,
+    }
     try {
       if (question) await api.patch(`/admin/questions/${question.id}`, body)
       else await api.post(`/admin/claims/${claimId}/questions`, body)
@@ -197,6 +224,42 @@ function QuestionModal({
           <Field label="Options" hint="One option per line.">
             <Textarea rows={4} value={options} onChange={(e) => setOptions(e.target.value)} />
           </Field>
+        )}
+        {type === 'YES_NO' && (
+          <Field label="Qualifying answer">
+            <Select value={qualifying[0] ?? ''} onChange={(e) => setQualifying(e.target.value ? [e.target.value] : [])}>
+              <option value="">Choose…</option>
+              {YES_NO_ANSWERS.map((a) => (
+                <option key={a}>{a}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {HAS_OPTIONS.includes(type) && (
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-slate-700">Qualifying answers</legend>
+            {parseOptions(options).length < 2 ? (
+              <p className="text-xs text-slate-500">Add the options above first.</p>
+            ) : (
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {parseOptions(options).map((o) => (
+                  <label key={o} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="size-4 rounded border-slate-300 accent-brand-600"
+                      checked={qualifying.includes(o)}
+                      onChange={(e) => setQualifying((q) => (e.target.checked ? [...q, o] : q.filter((x) => x !== o)))}
+                    />
+                    {o}
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="mt-1 text-xs text-slate-500">An answer qualifies if it is any of the ticked options.</p>
+          </fieldset>
+        )}
+        {!SCORED_TYPES.includes(type) && (
+          <p className="text-xs text-slate-500">Text and date answers are saved with the claim but don’t affect the eligibility result.</p>
         )}
         <label className="flex items-center gap-3 text-sm text-slate-700">
           <Toggle checked={required} onChange={setRequired} />

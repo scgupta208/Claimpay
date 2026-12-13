@@ -1,4 +1,7 @@
-export const humanize = (s: string) => s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
+const LABELS: Record<string, string> = { READY_TO_FILE: 'Ready to File', UNDER_REVIEW: 'Under Review', YES_NO: 'Yes / No', IN_APP: 'In-app', SUPER_ADMIN: 'Owner', SMS: 'SMS' }
+
+export const humanize = (s: string) =>
+  LABELS[s] ?? s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
 
 export const formatDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
@@ -9,6 +12,14 @@ export const formatDateTime = (iso: string | null | undefined) =>
     : '—'
 
 export const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000)
+
+export const daysLeftLabel = (iso: string) => {
+  const d = daysUntil(iso)
+  return d < 0 ? 'Closed' : d === 0 ? 'Closes today' : `${d} day${d === 1 ? '' : 's'} left`
+}
+
+export const formatMoney = (amount: string | number | null | undefined) =>
+  amount == null ? '—' : Number(amount).toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 
 /** ISO string → value for <input type="date"> */
 export const toDateInput = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '')
@@ -22,15 +33,11 @@ export const STATUS_TONE: Record<string, Tone> = {
   PUBLISHED: 'green',
   DRAFT: 'amber',
   ARCHIVED: 'slate',
+  READY_TO_FILE: 'slate',
   FILED: 'blue',
   UNDER_REVIEW: 'amber',
-  APPROVED: 'violet',
+  PROCESSING: 'violet',
   PAID: 'green',
-  COMPLETED: 'slate',
-  REJECTED: 'red',
-  ELIGIBLE: 'green',
-  INELIGIBLE: 'red',
-  REVIEW_NEEDED: 'amber',
   USER: 'slate',
   ADMIN: 'blue',
   SUPER_ADMIN: 'violet',
