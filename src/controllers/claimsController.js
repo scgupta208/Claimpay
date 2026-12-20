@@ -3,6 +3,7 @@ const eligibility = require('../services/eligibility');
 
 // New filing actions close at the deadline; tracking history stays available.
 const FILING_OPEN = '(deadline IS NULL OR deadline >= NOW()) AS filing_open';
+const { findClaim } = require('../lib/claims');
 
 exports.listClaims = async (req, res, next) => {
   try {
@@ -34,9 +35,9 @@ exports.listClaims = async (req, res, next) => {
 
 exports.getClaimById = async (req, res, next) => {
   try {
-    const result = await db.query(`SELECT *, ${FILING_OPEN} FROM claims WHERE id = $1`, [req.params.id]);
-    if (!result.rows.length) return res.fail('Claim not found', 404);
-    return res.success(result.rows[0]);
+    const claim = await findClaim(req.params.id);
+    if (!claim) return res.fail('Claim not found', 404);
+    return res.success(claim);
   } catch (err) {
     next(err);
   }
@@ -55,7 +56,7 @@ exports.getEligibilityQuestions = async (req, res, next) => {
   try {
     const result = await db.query(
       'SELECT id, question_text, question_type, options, display_order, is_required FROM eligibility_questions WHERE claim_id = $1 AND is_active = true ORDER BY display_order ASC',
-      [req.params.claimId]
+      [(await findClaim(req.params.claimId))?.id || req.params.claimId]
     );
     return res.success(result.rows);
   } catch (err) {
@@ -65,7 +66,9 @@ exports.getEligibilityQuestions = async (req, res, next) => {
 
 exports.evaluateEligibility = async (req, res, next) => {
   try {
-    const { claimId } = req.params;
+    const claim = await findClaim(req.params.claimId);
+    if (!claim) return res.fail('Claim not found', 404);
+    const claimId = claim.id;
     const { answers } = req.body;
     const userId = req.user.id;
 

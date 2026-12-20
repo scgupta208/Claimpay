@@ -29,7 +29,8 @@ A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay set
 
 3. **Initialize Database:**
    ```bash
-   psql -U postgres -d claimpay -f sql/schema.sql
+   npm run db:setup
+   npm run seed:catalog
    ```
    An existing database also needs the migrations in `sql/migrations/`, in order (each is safe to re-run):
    ```bash
@@ -44,6 +45,9 @@ A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay set
    # Production
    npm start
    ```
+
+The mobile app uses the `/api/v1/app` routes for claims, onboarding, profile, tracker, chat, plans, and guest sessions. Catalog rows live in PostgreSQL, not in the client.
+
 
 5. **Swagger Documentation:**
    Visit `http://localhost:3000/api/docs` in your browser.

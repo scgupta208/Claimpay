@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { findClaim } = require('../lib/claims');
 
 // What the customer sees of their tracker. Staff-only fields (last staff
 // status update, internal notes) are left out on purpose.
@@ -23,19 +24,15 @@ exports.listUserClaims = async (req, res, next) => {
 
 exports.trackClaim = async (req, res, next) => {
   try {
-    const { claim_id, reference_number, notes, status = 'FILED', filed_at } = req.body;
-    if (!['READY_TO_FILE', 'FILED'].includes(status)) return res.fail('status must be READY_TO_FILE or FILED', 400);
-
-    // One tracker entry per user per settlement: tracking again keeps the existing entry.
+    const { claim_id, reference_number, notes } = req.body;
+    const claim = await findClaim(claim_id);
+    if (!claim) return res.fail('Claim not found', 404);
     const result = await db.query(
-      `INSERT INTO user_claims (user_id, claim_id, reference_number, notes, status, submitted_at)
-       VALUES ($1, $2, $3, $4, $5::varchar, CASE WHEN $5::varchar = 'FILED' THEN COALESCE($6::timestamptz, NOW()) END)
-       ON CONFLICT (user_id, claim_id) DO UPDATE SET
-         notes = COALESCE(EXCLUDED.notes, user_claims.notes),
-         reference_number = COALESCE(EXCLUDED.reference_number, user_claims.reference_number),
-         updated_at = NOW()
-       RETURNING *, (xmax = 0) AS inserted`,
-      [req.user.id, claim_id, reference_number, notes, status, filed_at || null]
+      `INSERT INTO user_claims (user_id, claim_id, reference_number, notes, status)
+       VALUES ($1, $2, $3, $4, 'FILED')
+       ON CONFLICT (user_id, claim_id) DO UPDATE SET notes = EXCLUDED.notes, reference_number = COALESCE(EXCLUDED.reference_number, user_claims.reference_number), updated_at = NOW()
+       RETURNING *`,
+      [req.user.id, claim.id, reference_number, notes]
     );
     const { inserted, ...claim } = result.rows[0];
 
