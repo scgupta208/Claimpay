@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { ensureUserRows } = require('../lib/users');
+const { syncUserToAdminSafe } = require('../lib/adminSync');
 
 exports.register = async (req, res, next) => {
   try {
@@ -41,6 +42,7 @@ exports.login = async (req, res, next) => {
     if (!match) return res.fail('Invalid credentials', 401);
 
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, process.env.JWT_SECRET || 'claimpay_secret', { expiresIn: '7d' });
+    await syncUserToAdminSafe(user.id);
     return res.success({
       token,
       user: { id: user.id, email: user.email, first_name: user.first_name, last_name: user.last_name, role: user.role, is_guest: Boolean(user.is_guest), auth_provider: user.auth_provider || 'email' }
@@ -80,6 +82,7 @@ exports.updateProfile = async (req, res, next) => {
       );
     }
 
+    await syncUserToAdminSafe(req.user.id);
     return res.success(null, 'Profile updated successfully');
   } catch (err) {
     next(err);
@@ -89,6 +92,7 @@ exports.updateProfile = async (req, res, next) => {
 exports.deleteAccount = async (req, res, next) => {
   try {
     await db.query('UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1', [req.user.id]);
+    await syncUserToAdminSafe(req.user.id);
     return res.success(null, 'User account deactivated successfully');
   } catch (err) {
     next(err);

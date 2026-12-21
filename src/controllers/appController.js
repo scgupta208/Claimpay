@@ -2,7 +2,9 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { ensureUserRows } = require('../lib/users');
+const { syncUserToAdminSafe } = require('../lib/adminSync');
 const { findClaim, loadPublishedClaims } = require('../lib/claims');
+const { logoUrl } = require('../lib/media');
 const { onboardingView } = require('../lib/onboarding');
 const {
   presentClaim,
@@ -193,7 +195,7 @@ exports.feed = async (req, res, next) => {
       const metadata = (profile.rows[0] && profile.rows[0].metadata) || {};
       if (Array.isArray(metadata.readNoticeIds)) readIds.push(...metadata.readNoticeIds);
     }
-    const notices = [...claims]
+    const catalogNotices = [...claims]
       .sort((a, b) => a.daysLeft - b.daysLeft)
       .map(item => ({
         id: item.id,
@@ -204,8 +206,33 @@ exports.feed = async (req, res, next) => {
             : 'New claim available. Check your eligibility.',
         time: `${item.daysLeft}d`,
         unread: item.daysLeft <= 30 && !readIds.includes(item.id),
+        logoKey: item.logoKey,
+        logoUrl: item.logoUrl,
       }));
-    return res.success({ ...feed, notices });
+    let adminNotices = [];
+    if (req.user) {
+      const rows = await db.query(
+        `SELECT id, title, message, is_read, created_at, data
+         FROM notifications WHERE user_id = $1
+         ORDER BY created_at DESC LIMIT 50`,
+        [req.user.id],
+      );
+      adminNotices = rows.rows
+        .filter(row => !row.data || row.data.in_app !== false)
+        .map(row => ({
+          id: row.id,
+          title: row.title,
+          body: row.message,
+          time: new Date(row.created_at).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+          }),
+          unread: !row.is_read && !readIds.includes(row.id),
+          logoKey: (row.data && row.data.logo_key) || null,
+          logoUrl: (row.data && (row.data.logo_url || logoUrl(row.data.logo_key))) || null,
+        }));
+    }
+    return res.success({ ...feed, notices: [...adminNotices, ...catalogNotices] });
   } catch (err) {
     next(err);
   }
@@ -313,6 +340,7 @@ exports.updateProfile = async (req, res, next) => {
         );
       }
     }
+    await syncUserToAdminSafe(req.user.id);
     return res.success((await profileView(req.user.id)).form, 'Profile updated');
   } catch (err) {
     next(err);
@@ -613,7 +641,50 @@ exports.getInbox = async (req, res, next) => {
     await ensureUserRows(req.user.id);
     const profile = await db.query('SELECT metadata FROM user_profiles WHERE user_id = $1', [req.user.id]);
     const metadata = (profile.rows[0] && profile.rows[0].metadata) || {};
-    return res.success({ readIds: Array.isArray(metadata.readNoticeIds) ? metadata.readNoticeIds : [] });
+    const readIds = Array.isArray(metadata.readNoticeIds) ? [...metadata.readNoticeIds] : [];
+    const readNotes = await db.query(
+      'SELECT id FROM notifications WHERE user_id = $1 AND is_read = true',
+      [req.user.id],
+    );
+    readNotes.rows.forEach(row => {
+      if (!readIds.includes(row.id)) readIds.push(row.id);
+    });
+    return res.success({ readIds });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.listPendingPush = async (req, res, next) => {
+  try {
+    await ensureUserRows(req.user.id);
+    res.set('Cache-Control', 'no-store');
+    const result = await db.query(
+      `SELECT id, title, message, data, created_at
+       FROM notifications
+       WHERE user_id = $1 AND push_pending = true AND push_delivered_at IS NULL
+       ORDER BY created_at ASC
+       LIMIT 20`,
+      [req.user.id],
+    );
+    return res.success(result.rows);
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.markPushDelivered = async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body.ids) ? req.body.ids : [];
+    if (ids.length) {
+      await db.query(
+        `UPDATE notifications
+         SET push_pending = false, push_delivered_at = NOW()
+         WHERE user_id = $1 AND id::text = ANY($2::text[])`,
+        [req.user.id, ids],
+      );
+    }
+    return res.success(ids);
   } catch (err) {
     next(err);
   }
@@ -630,6 +701,13 @@ exports.markInboxRead = async (req, res, next) => {
       `UPDATE user_profiles SET metadata = COALESCE(metadata, '{}'::jsonb) || $1::jsonb, updated_at = NOW() WHERE user_id = $2`,
       [JSON.stringify({ ...metadata, readNoticeIds }), req.user.id],
     );
+    if (ids.length) {
+      await db.query(
+        `UPDATE notifications SET is_read = true
+         WHERE user_id = $1 AND id::text = ANY($2::text[])`,
+        [req.user.id, ids],
+      );
+    }
     return res.success(readNoticeIds);
   } catch (err) {
     next(err);
@@ -737,6 +815,7 @@ exports.updatePassword = async (req, res, next) => {
       passwordHash,
       req.user.id,
     ]);
+    await syncUserToAdminSafe(req.user.id);
     return res.success(true, 'Password updated');
   } catch (err) {
     next(err);
@@ -746,6 +825,7 @@ exports.updatePassword = async (req, res, next) => {
 exports.deleteAccount = async (req, res, next) => {
   try {
     await db.query('UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1', [req.user.id]);
+    await syncUserToAdminSafe(req.user.id);
     return res.success(true, 'User account deactivated successfully');
   } catch (err) {
     next(err);

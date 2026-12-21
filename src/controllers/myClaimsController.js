@@ -24,27 +24,34 @@ exports.listUserClaims = async (req, res, next) => {
 
 exports.trackClaim = async (req, res, next) => {
   try {
-    const { claim_id, reference_number, notes } = req.body;
+    const { claim_id, reference_number, notes, status = 'FILED', filed_at } = req.body;
+    if (!['READY_TO_FILE', 'FILED'].includes(status)) return res.fail('status must be READY_TO_FILE or FILED', 400);
+
     const claim = await findClaim(claim_id);
     if (!claim) return res.fail('Claim not found', 404);
+
+    // One tracker entry per user per settlement: tracking again keeps the existing entry.
     const result = await db.query(
-      `INSERT INTO user_claims (user_id, claim_id, reference_number, notes, status)
-       VALUES ($1, $2, $3, $4, 'FILED')
-       ON CONFLICT (user_id, claim_id) DO UPDATE SET notes = EXCLUDED.notes, reference_number = COALESCE(EXCLUDED.reference_number, user_claims.reference_number), updated_at = NOW()
-       RETURNING *`,
-      [req.user.id, claim.id, reference_number, notes]
+      `INSERT INTO user_claims (user_id, claim_id, reference_number, notes, status, submitted_at)
+       VALUES ($1, $2, $3, $4, $5::varchar, CASE WHEN $5::varchar = 'FILED' THEN COALESCE($6::timestamptz, NOW()) END)
+       ON CONFLICT (user_id, claim_id) DO UPDATE SET
+         notes = COALESCE(EXCLUDED.notes, user_claims.notes),
+         reference_number = COALESCE(EXCLUDED.reference_number, user_claims.reference_number),
+         updated_at = NOW()
+       RETURNING *, (xmax = 0) AS inserted`,
+      [req.user.id, claim.id, reference_number, notes, status, filed_at || null]
     );
-    const { inserted, ...claim } = result.rows[0];
+    const { inserted, ...trackedClaim } = result.rows[0];
 
     if (inserted) {
       await db.query(
         `INSERT INTO user_claim_status_history (user_claim_id, new_status, changed_by, notes)
          VALUES ($1, $2, $3, 'Claim tracking initiated')`,
-        [claim.id, claim.status, req.user.id]
+        [trackedClaim.id, trackedClaim.status, req.user.id]
       );
     }
 
-    return res.success(claim, inserted ? 'Claim tracking initiated' : 'Claim already tracked', inserted ? 201 : 200);
+    return res.success(trackedClaim, inserted ? 'Claim tracking initiated' : 'Claim already tracked', inserted ? 201 : 200);
   } catch (err) {
     next(err);
   }

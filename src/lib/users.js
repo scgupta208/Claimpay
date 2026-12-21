@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { syncUserToAdminSafe } = require('./adminSync');
 
 async function ensureUserRows(userId) {
   await db.query(
@@ -13,6 +14,7 @@ async function ensureUserRows(userId) {
     `INSERT INTO user_onboarding (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
     [userId],
   );
+  await syncUserToAdminSafe(userId);
 }
 
 function publicUser(user) {

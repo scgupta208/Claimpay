@@ -8,7 +8,10 @@
     "dev": "nodemon src/app.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "db:setup": "node scripts/setupLocal.js",
-    "seed:catalog": "node scripts/seedCatalog.js"
+    "seed:catalog": "node scripts/seedCatalog.js",
+    "sync:ui-fields": "node scripts/seedCatalog.js --sync-fields",
+    "sync:users": "node scripts/syncUsersToAdmin.js",
+    "sync:shared": "node scripts/unifySharedData.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

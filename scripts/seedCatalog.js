@@ -86,15 +86,15 @@ const CATEGORIES = [
 ];
 
 const CLAIMS = [
-  { slug: 'tmobile', title: 'T-Mobile Data Breach Settlement', payout: '$100', payoutValue: 100, daysLeft: 12, category: 'class', tag: 'Class Action', needsProof: false, provider: 'T-Mobile' },
-  { slug: 'amazon', title: 'Amazon Prime Settlement', payout: '$100', payoutValue: 100, daysLeft: 12, category: 'class', tag: 'Class Action', needsProof: false, provider: 'Amazon' },
-  { slug: 'equifax', title: 'Equifax Data Breach Settlement', payout: '$125', payoutValue: 125, daysLeft: 12, category: 'class', tag: 'Class Action', needsProof: false, provider: 'Equifax Inc.' },
-  { slug: 'roblox', title: 'Roblox & Discord Abuse Claims', payout: '$125', payoutValue: 125, daysLeft: 9, category: 'class', tag: 'Class Action', needsProof: false, provider: 'Roblox' },
-  { slug: 'amazon-tort', title: 'Amazon Prime Settlement', payout: '$25', payoutValue: 25, daysLeft: 16, category: 'torts', tag: 'Mass Tort', needsProof: true, provider: 'Amazon' },
-  { slug: 'roundup', title: 'Roundup Weed Killer Lawsuit', payout: '$5,000+', payoutValue: 5000, daysLeft: 87, category: 'torts', tag: 'Mass Tort', needsProof: true, provider: 'Roundup' },
-  { slug: 'three-m', title: '3M Defective Transmission', payout: '$2,500+', payoutValue: 2500, daysLeft: 9, category: 'torts', tag: 'Mass Tort', needsProof: true, provider: '3M' },
-  { slug: 'frontier', title: 'Frontier Airlines Refund Settlement', payout: '$75', payoutValue: 75, daysLeft: 15, category: 'recalls', tag: 'Product Recall', needsProof: false, provider: 'Frontier Airlines' },
-  { slug: 'facebook', title: 'Facebook Privacy Settlement', payout: '$30', payoutValue: 30, daysLeft: 40, category: 'breaches', tag: 'Data Breach', needsProof: false, provider: 'Facebook' },
+  { slug: 'tmobile', title: 'T-Mobile Data Breach Settlement', payout: '$100', payoutValue: 100, daysLeft: 12, category: 'class', tag: 'Class Action', needsProof: false, provider: 'T-Mobile', website: 'https://www.t-mobile.com' },
+  { slug: 'amazon', title: 'Amazon Prime Settlement', payout: '$100', payoutValue: 100, daysLeft: 12, category: 'class', tag: 'Class Action', needsProof: false, provider: 'Amazon', website: 'https://www.amazon.com' },
+  { slug: 'equifax', title: 'Equifax Data Breach Settlement', payout: '$125', payoutValue: 125, daysLeft: 12, category: 'class', tag: 'Class Action', needsProof: false, provider: 'Equifax Inc.', website: 'https://www.equifax.com' },
+  { slug: 'roblox', title: 'Roblox & Discord Abuse Claims', payout: '$125', payoutValue: 125, daysLeft: 9, category: 'class', tag: 'Class Action', needsProof: false, provider: 'Roblox', website: 'https://www.roblox.com' },
+  { slug: 'amazon-tort', title: 'Amazon Prime Settlement', payout: '$25', payoutValue: 25, daysLeft: 16, category: 'torts', tag: 'Mass Tort', needsProof: true, provider: 'Amazon', website: 'https://www.amazon.com' },
+  { slug: 'roundup', title: 'Roundup Weed Killer Lawsuit', payout: '$5,000+', payoutValue: 5000, daysLeft: 87, category: 'torts', tag: 'Mass Tort', needsProof: true, provider: 'Roundup', website: 'https://www.roundup.com' },
+  { slug: 'three-m', title: '3M Defective Transmission', payout: '$2,500+', payoutValue: 2500, daysLeft: 9, category: 'torts', tag: 'Mass Tort', needsProof: true, provider: '3M', website: 'https://www.3m.com' },
+  { slug: 'frontier', title: 'Frontier Airlines Refund Settlement', payout: '$75', payoutValue: 75, daysLeft: 15, category: 'recalls', tag: 'Product Recall', needsProof: false, provider: 'Frontier Airlines', website: 'https://www.flyfrontier.com' },
+  { slug: 'facebook', title: 'Facebook Privacy Settlement', payout: '$30', payoutValue: 30, daysLeft: 40, category: 'breaches', tag: 'Data Breach', needsProof: false, provider: 'Facebook', website: 'https://www.facebook.com' },
 ];
 
 const PLANS = [
@@ -150,6 +150,153 @@ function questionsFor(item) {
   ];
 }
 
+function qualifyingAnswers(disqualify) {
+  return disqualify === 'yes' ? ['No', 'Unsure'] : ['Yes', 'Unsure'];
+}
+
+function claimContent(item, deadlineIso) {
+  return {
+    payoutValue: item.payoutValue,
+    needsProof: item.needsProof,
+    filingMinutes: item.needsProof ? 5 : 3,
+    facts: factsFor(item, deadlineIso),
+  };
+}
+
+function adminSummary(facts) {
+  return [facts.about, facts.aboutMore].filter(Boolean).join(' ');
+}
+
+async function hasColumn(client, table, column) {
+  const result = await client.query(
+    `SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+    [table, column],
+  );
+  return result.rows.length > 0;
+}
+
+async function writeClaim(client, item, categoryId, deadline, existingId, columns, keepDeadline) {
+  const content = claimContent(item, deadline);
+  const description = content.facts.description;
+  if (existingId) {
+    await client.query(
+      `UPDATE claims SET category_id = $1, logo_key = $2, title = $3, description = $4, provider_name = $5,
+         deadline = CASE WHEN $6 THEN deadline ELSE $7 END, payout_amount = $8, status = 'PUBLISHED', eligibility_required = true,
+         content = $9::jsonb, updated_at = NOW()
+       WHERE id = $10`,
+      [
+        categoryId,
+        item.slug,
+        item.title,
+        description,
+        item.provider,
+        Boolean(keepDeadline),
+        deadline,
+        item.payout,
+        JSON.stringify(content),
+        existingId,
+      ],
+    );
+  } else {
+    const inserted = await client.query(
+      `INSERT INTO claims (category_id, slug, logo_key, title, description, provider_name, deadline, payout_amount, status, eligibility_required, content)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PUBLISHED', true, $9::jsonb) RETURNING id`,
+      [
+        categoryId,
+        item.slug,
+        item.slug,
+        item.title,
+        description,
+        item.provider,
+        deadline,
+        item.payout,
+        JSON.stringify(content),
+      ],
+    );
+    existingId = inserted.rows[0].id;
+  }
+
+  if (columns.listingType) {
+    await client.query(
+      `UPDATE claims SET listing_type = $1, summary = $2, qualify_points = $3::jsonb, company_website = $4, updated_at = NOW()
+       WHERE id = $5`,
+      [item.tag, adminSummary(content.facts), JSON.stringify(content.facts.qualify), item.website, existingId],
+    );
+  }
+  return existingId;
+}
+
+async function writeQuestions(client, claimId, item, columns, replace) {
+  const questions = questionsFor(item);
+  if (replace) {
+    await client.query('DELETE FROM eligibility_rules WHERE claim_id = $1', [claimId]);
+    await client.query('DELETE FROM eligibility_questions WHERE claim_id = $1', [claimId]);
+  }
+
+  for (let index = 0; index < questions.length; index += 1) {
+    const question = questions[index];
+    const options = JSON.stringify({
+      before: question.before,
+      highlight: question.highlight,
+      after: question.after,
+      disqualify: question.disqualify,
+    });
+    const existing = replace
+      ? { rows: [] }
+      : await client.query(
+          'SELECT id FROM eligibility_questions WHERE claim_id = $1 AND display_order = $2 LIMIT 1',
+          [claimId, index],
+        );
+
+    if (existing.rows.length) {
+      if (columns.qualifyingAnswers) {
+        await client.query(
+          `UPDATE eligibility_questions
+           SET question_text = $1, question_type = 'YES_NO', options = $2::jsonb, qualifying_answers = $3::jsonb,
+               is_active = true, updated_at = NOW()
+           WHERE id = $4`,
+          [question.text, options, JSON.stringify(qualifyingAnswers(question.disqualify)), existing.rows[0].id],
+        );
+      } else {
+        await client.query(
+          `UPDATE eligibility_questions
+           SET question_text = $1, question_type = 'YES_NO', options = $2::jsonb, is_active = true, updated_at = NOW()
+           WHERE id = $3`,
+          [question.text, options, existing.rows[0].id],
+        );
+      }
+      continue;
+    }
+
+    if (columns.qualifyingAnswers) {
+      await client.query(
+        `INSERT INTO eligibility_questions (claim_id, question_text, question_type, options, display_order, qualifying_answers)
+         VALUES ($1, $2, 'YES_NO', $3::jsonb, $4, $5::jsonb)`,
+        [claimId, question.text, options, index, JSON.stringify(qualifyingAnswers(question.disqualify))],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO eligibility_questions (claim_id, question_text, question_type, options, display_order)
+         VALUES ($1, $2, 'YES_NO', $3::jsonb, $4)`,
+        [claimId, question.text, options, index],
+      );
+    }
+  }
+
+  if (replace) {
+    await client.query(
+      `INSERT INTO eligibility_rules (claim_id, rule_name, definition, result, priority)
+       VALUES ($1, $2, $3::jsonb, 'INELIGIBLE', 1)`,
+      [
+        claimId,
+        'UI eligibility answers',
+        JSON.stringify({ type: 'ui_yes_no', answers: questions.map(q => q.disqualify) }),
+      ],
+    );
+  }
+}
+
 async function upsertCategory(client, category) {
   const existing = await client.query(
     'SELECT id FROM claim_categories WHERE slug = $1 OR name = $2 LIMIT 1',
@@ -170,91 +317,34 @@ async function upsertCategory(client, category) {
 }
 
 async function seed() {
+  const syncFieldsOnly = process.argv.includes('--sync-fields');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const columns = {
+      listingType: await hasColumn(client, 'claims', 'listing_type'),
+      qualifyingAnswers: await hasColumn(client, 'eligibility_questions', 'qualifying_answers'),
+    };
     const categoryIds = {};
     for (const category of CATEGORIES) {
       categoryIds[category.slug] = await upsertCategory(client, category);
     }
 
     for (const item of CLAIMS) {
-      const deadline = deadlineFromDays(item.daysLeft);
-      const content = {
-        payoutValue: item.payoutValue,
-        needsProof: item.needsProof,
-        filingMinutes: item.needsProof ? 5 : 3,
-        facts: factsFor(item, deadline),
-      };
-      const existing = await client.query('SELECT id FROM claims WHERE slug = $1', [item.slug]);
-      let claimId;
-      if (existing.rows.length) {
-        claimId = existing.rows[0].id;
-        await client.query(
-          `UPDATE claims SET category_id = $1, logo_key = $2, title = $3, description = $4, provider_name = $5,
-             deadline = $6, payout_amount = $7, status = 'PUBLISHED', eligibility_required = true, content = $8::jsonb, updated_at = NOW()
-           WHERE id = $9`,
-          [
-            categoryIds[item.category],
-            item.slug,
-            item.title,
-            content.facts.about,
-            item.provider,
-            deadline,
-            item.payout,
-            JSON.stringify(content),
-            claimId,
-          ],
-        );
-      } else {
-        const inserted = await client.query(
-          `INSERT INTO claims (category_id, slug, logo_key, title, description, provider_name, deadline, payout_amount, status, eligibility_required, content)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PUBLISHED', true, $9::jsonb) RETURNING id`,
-          [
-            categoryIds[item.category],
-            item.slug,
-            item.slug,
-            item.title,
-            content.facts.about,
-            item.provider,
-            deadline,
-            item.payout,
-            JSON.stringify(content),
-          ],
-        );
-        claimId = inserted.rows[0].id;
-      }
-
-      await client.query('DELETE FROM eligibility_rules WHERE claim_id = $1', [claimId]);
-      await client.query('DELETE FROM eligibility_questions WHERE claim_id = $1', [claimId]);
-      const questions = questionsFor(item);
-      for (let index = 0; index < questions.length; index += 1) {
-        const question = questions[index];
-        await client.query(
-          `INSERT INTO eligibility_questions (claim_id, question_text, question_type, options, display_order)
-           VALUES ($1, $2, 'YES_NO', $3::jsonb, $4)`,
-          [
-            claimId,
-            question.text,
-            JSON.stringify({
-              before: question.before,
-              highlight: question.highlight,
-              after: question.after,
-              disqualify: question.disqualify,
-            }),
-            index,
-          ],
-        );
-      }
-      await client.query(
-        `INSERT INTO eligibility_rules (claim_id, rule_name, definition, result, priority)
-         VALUES ($1, $2, $3::jsonb, 'INELIGIBLE', 1)`,
-        [
-          claimId,
-          'UI eligibility answers',
-          JSON.stringify({ type: 'ui_yes_no', answers: questions.map(q => q.disqualify) }),
-        ],
+      const existing = await client.query('SELECT id, deadline FROM claims WHERE slug = $1', [item.slug]);
+      const deadline = syncFieldsOnly && existing.rows[0] && existing.rows[0].deadline
+        ? new Date(existing.rows[0].deadline).toISOString()
+        : deadlineFromDays(item.daysLeft);
+      const claimId = await writeClaim(
+        client,
+        item,
+        categoryIds[item.category],
+        deadline,
+        existing.rows[0] ? existing.rows[0].id : null,
+        columns,
+        syncFieldsOnly && Boolean(existing.rows[0]),
       );
+      await writeQuestions(client, claimId, item, columns, !syncFieldsOnly);
     }
 
     for (const plan of PLANS) {
@@ -294,7 +384,11 @@ async function seed() {
     );
 
     await client.query('COMMIT');
-    console.log(`Seeded ${CLAIMS.length} claims, ${PLANS.length} plans, ${BRANDS.length} brands.`);
+    console.log(
+      syncFieldsOnly
+        ? `Synced UI fields for ${CLAIMS.length} claims.`
+        : `Seeded ${CLAIMS.length} claims, ${PLANS.length} plans, ${BRANDS.length} brands.`,
+    );
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

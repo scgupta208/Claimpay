@@ -26,8 +26,9 @@ async function loadCatalogLists() {
       'SELECT id, label FROM catalog_money_goals WHERE is_active = true ORDER BY display_order ASC, label ASC',
     ),
   ]);
+  const { brandLogoUrl } = require('./media');
   return {
-    brands: brands.rows.map(row => ({ id: row.id, label: row.label })),
+    brands: brands.rows.map(row => ({ id: row.id, label: row.label, logoUrl: brandLogoUrl(row.id) })),
     brandPayouts: Object.fromEntries(
       brands.rows.map(row => [row.label, row.payout_value]),
     ),

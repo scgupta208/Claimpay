@@ -43,13 +43,12 @@ ALTER TABLE user_claims DROP CONSTRAINT IF EXISTS user_claims_status_check;
 UPDATE user_claims SET status = CASE status
   WHEN 'APPROVED' THEN 'PROCESSING'
   WHEN 'COMPLETED' THEN 'PAID'
-  WHEN 'REJECTED' THEN 'UNDER_REVIEW'
   ELSE status END;
 UPDATE user_claim_status_history SET
-  old_status = CASE old_status WHEN 'APPROVED' THEN 'PROCESSING' WHEN 'COMPLETED' THEN 'PAID' WHEN 'REJECTED' THEN 'UNDER_REVIEW' ELSE old_status END,
-  new_status = CASE new_status WHEN 'APPROVED' THEN 'PROCESSING' WHEN 'COMPLETED' THEN 'PAID' WHEN 'REJECTED' THEN 'UNDER_REVIEW' ELSE new_status END;
+  old_status = CASE old_status WHEN 'APPROVED' THEN 'PROCESSING' WHEN 'COMPLETED' THEN 'PAID' ELSE old_status END,
+  new_status = CASE new_status WHEN 'APPROVED' THEN 'PROCESSING' WHEN 'COMPLETED' THEN 'PAID' ELSE new_status END;
 ALTER TABLE user_claims ADD CONSTRAINT user_claims_status_check
-  CHECK (status IN ('READY_TO_FILE', 'FILED', 'UNDER_REVIEW', 'PROCESSING', 'PAID'));
+  CHECK (status IN ('READY_TO_FILE', 'FILED', 'UNDER_REVIEW', 'PROCESSING', 'PAID', 'APPROVED', 'REJECTED', 'COMPLETED'));
 
 -- submitted_at is the date the user actually filed (NULL while Ready to File);
 -- created_at is when they started tracking in the app.

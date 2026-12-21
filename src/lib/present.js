@@ -1,3 +1,5 @@
+const { logoUrl } = require('./media');
+
 const CATEGORY_FROM_NAME = {
   'class action': 'class',
   'class actions': 'class',
@@ -71,6 +73,7 @@ function presentClaim(claim, category) {
       : needsProof
         ? 5
         : 3;
+  const qualifyPoints = Array.isArray(claim.qualify_points) ? claim.qualify_points : [];
   const facts = content.facts || {
     company: claim.provider_name,
     payout,
@@ -78,15 +81,16 @@ function presentClaim(claim, category) {
     daysLeft: left,
     filed: 'Not filed',
     claimCode: claimCode(claim.slug || claim.id),
-    about: claim.description,
+    about: claim.summary || claim.description,
     aboutMore: claim.external_url
       ? `Official details: ${claim.external_url}`
       : 'Payouts depend on eligibility and the settlement administrator’s review.',
     description: claim.description,
-    qualify: [
-      `You may be included in the ${TAG_FROM_CATEGORY[key].toLowerCase()} described above.`,
-    ],
+    qualify: qualifyPoints.length
+      ? qualifyPoints
+      : [`You may be included in the ${TAG_FROM_CATEGORY[key].toLowerCase()} described above.`],
   };
+  const logoKey = claim.logo_key || claim.slug || claim.id;
 
   return {
     id: claim.slug || claim.id,
@@ -97,14 +101,19 @@ function presentClaim(claim, category) {
     deadline,
     daysLeft: left,
     category: key,
-    tag: TAG_FROM_CATEGORY[key],
-    logoKey: claim.logo_key || claim.slug || claim.id,
+    tag: claim.listing_type || TAG_FROM_CATEGORY[key],
+    logoKey,
+    logoUrl: logoUrl(logoKey),
     needsProof,
     facts: {
       ...facts,
+      company: claim.provider_name || facts.company,
       payout,
       deadline,
       daysLeft: left,
+      about: claim.summary || facts.about,
+      description: claim.description || facts.description,
+      qualify: qualifyPoints.length ? qualifyPoints : facts.qualify,
     },
     filingMinutes,
   };
@@ -184,18 +193,20 @@ function trackerStatus(status) {
   if (status === 'REJECTED') {
     return { status: 'denied', badge: 'Denied', done: 1, current: null };
   }
-  if (status === 'UNDER_REVIEW' || status === 'APPROVED') {
-    return { status: 'review', badge: 'Under Review', done: 1, current: 1 };
+  if (status === 'UNDER_REVIEW' || status === 'APPROVED' || status === 'PROCESSING') {
+    return { status: 'review', badge: status === 'PROCESSING' ? 'Processing' : 'Under Review', done: status === 'PROCESSING' ? 3 : 1, current: status === 'PROCESSING' ? 3 : 1 };
   }
   return { status: 'filed', badge: 'Filed', done: 1, current: null };
 }
 
 function presentTracked(row) {
   const mapped = trackerStatus(row.status);
+  const trackedLogoKey = row.logo_key || row.claim_slug || row.claim_id;
   return {
     id: row.id,
     claimId: row.claim_slug || row.claim_id,
-    logoKey: row.logo_key || row.claim_slug || row.claim_id,
+    logoKey: trackedLogoKey,
+    logoUrl: logoUrl(trackedLogoKey),
     title: row.title,
     filed: formatDay(row.submitted_at),
     payout: row.payout_amount || 'Varies',

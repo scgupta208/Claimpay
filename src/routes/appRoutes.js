@@ -36,6 +36,8 @@ router.delete('/tracker/:id', authenticate, appController.removeTracked);
 
 router.get('/inbox', authenticate, appController.getInbox);
 router.post('/inbox/read', authenticate, appController.markInboxRead);
+router.get('/push', authenticate, appController.listPendingPush);
+router.post('/push/delivered', authenticate, appController.markPushDelivered);
 
 router.get('/messages', authenticate, appController.listChat);
 router.post('/messages', authenticate, appController.sendChat);

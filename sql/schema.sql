@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS user_claims (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     claim_id UUID NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
-    status VARCHAR(50) NOT NULL DEFAULT 'FILED' CHECK (status IN ('READY_TO_FILE', 'FILED', 'UNDER_REVIEW', 'PROCESSING', 'PAID')),
+    status VARCHAR(50) NOT NULL DEFAULT 'FILED' CHECK (status IN ('READY_TO_FILE', 'FILED', 'UNDER_REVIEW', 'PROCESSING', 'PAID', 'APPROVED', 'REJECTED', 'COMPLETED')),
     reference_number VARCHAR(100), -- official confirmation number
     submitted_at TIMESTAMPTZ, -- date the user actually filed; created_at is when tracking started
     completed_at TIMESTAMPTZ,

@@ -33,6 +33,7 @@ async function main() {
   await ensureDatabase();
   await applySql('sql/schema.sql');
   await applySql('sql/migrate_ui.sql');
+  await applySql('sql/migrate_admin_shared.sql');
   console.log('Schema is ready');
 }
 
