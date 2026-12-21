@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -7,16 +8,19 @@ const swaggerSpec = require('./config/swagger');
 const responseHandler = require('./middlewares/response');
 const errorHandler = require('./middlewares/errorHandler');
 const apiRouter = require('./routes');
+const { MEDIA_DIR } = require('./lib/media');
 require('dotenv').config();
 
 const app = express();
+app.set('etag', false);
 
 // Security and utility middlewares
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors());
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(responseHandler);
+app.use('/media', express.static(path.join(MEDIA_DIR)));
 
 // Swagger Documentation Route
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));

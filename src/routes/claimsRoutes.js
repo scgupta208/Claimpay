@@ -81,7 +81,7 @@ router.get('/:id', claimsController.getClaimById);
  *       200:
  *         description: List of questions
  */
-router.get('/:claimId/eligibility/questions', authenticate, claimsController.getEligibilityQuestions);
+router.get('/:claimId/eligibility/questions', claimsController.getEligibilityQuestions);
 
 /**
  * @swagger

@@ -1,11 +1,16 @@
 const db = require('../config/db');
+const eligibility = require('../services/eligibility');
+
+// New filing actions close at the deadline; tracking history stays available.
+const FILING_OPEN = '(deadline IS NULL OR deadline >= NOW()) AS filing_open';
+const { findClaim } = require('../lib/claims');
 
 exports.listClaims = async (req, res, next) => {
   try {
     const { category, search, page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
 
-    let queryText = 'SELECT * FROM claims WHERE status = $1';
+    let queryText = `SELECT *, ${FILING_OPEN} FROM claims WHERE status = $1`;
     const params = ['PUBLISHED'];
 
     if (category) {
@@ -30,9 +35,9 @@ exports.listClaims = async (req, res, next) => {
 
 exports.getClaimById = async (req, res, next) => {
   try {
-    const result = await db.query('SELECT * FROM claims WHERE id = $1', [req.params.id]);
-    if (!result.rows.length) return res.fail('Claim not found', 404);
-    return res.success(result.rows[0]);
+    const claim = await findClaim(req.params.id);
+    if (!claim) return res.fail('Claim not found', 404);
+    return res.success(claim);
   } catch (err) {
     next(err);
   }
@@ -51,7 +56,7 @@ exports.getEligibilityQuestions = async (req, res, next) => {
   try {
     const result = await db.query(
       'SELECT id, question_text, question_type, options, display_order, is_required FROM eligibility_questions WHERE claim_id = $1 AND is_active = true ORDER BY display_order ASC',
-      [req.params.claimId]
+      [(await findClaim(req.params.claimId))?.id || req.params.claimId]
     );
     return res.success(result.rows);
   } catch (err) {
@@ -61,11 +66,25 @@ exports.getEligibilityQuestions = async (req, res, next) => {
 
 exports.evaluateEligibility = async (req, res, next) => {
   try {
-    const { claimId } = req.params;
+    const claim = await findClaim(req.params.claimId);
+    if (!claim) return res.fail('Claim not found', 404);
+    const claimId = claim.id;
     const { answers } = req.body;
     const userId = req.user.id;
 
     if (!Array.isArray(answers)) return res.fail('Answers array required', 400);
+
+    const questions = await db.query(
+      'SELECT id, question_type, qualifying_answers FROM eligibility_questions WHERE claim_id = $1 AND is_active = true',
+      [claimId]
+    );
+    const known = new Set(questions.rows.map((q) => q.id));
+    if (answers.some((a) => !known.has(a.questionId))) return res.fail('Answer for an unknown question', 400);
+
+    const { result, matched, total } = eligibility.evaluate(questions.rows, answers);
+    if (result === 'UNAVAILABLE') {
+      return res.success({ result, eligible: null, message: 'Eligibility check unavailable' }, 'Eligibility check unavailable');
+    }
 
     for (const ans of answers) {
       await db.query(
@@ -75,19 +94,8 @@ exports.evaluateEligibility = async (req, res, next) => {
       );
     }
 
-    const rules = await db.query(
-      'SELECT * FROM eligibility_rules WHERE claim_id = $1 AND is_active = true ORDER BY priority ASC',
-      [claimId]
-    );
-
-    let isEligible = true;
-    let reason = 'Criteria satisfied.';
-    if (rules.rows.length > 0) {
-      const topRule = rules.rows[0];
-      isEligible = topRule.result === 'ELIGIBLE';
-      reason = topRule.rule_name;
-    }
-
+    const isEligible = result === 'ELIGIBLE';
+    const reason = `${matched} of ${total} answers match this settlement's criteria`;
     const evalResult = await db.query(
       `INSERT INTO user_eligibility_results (user_id, claim_id, eligible, reason, answers_snapshot)
        VALUES ($1, $2, $3, $4, $5) RETURNING id, eligible, reason, evaluated_at`,
@@ -95,7 +103,10 @@ exports.evaluateEligibility = async (req, res, next) => {
     );
 
     return res.success({
+      result,
       eligible: isEligible,
+      matched,
+      total,
       reason,
       nextStep: isEligible ? 'TRACK_CLAIM' : 'EXPLORE_OTHER_CLAIMS',
       evaluation: evalResult.rows[0]

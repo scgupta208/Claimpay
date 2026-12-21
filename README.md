@@ -29,7 +29,12 @@ A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay set
 
 3. **Initialize Database:**
    ```bash
-   psql -U postgres -d claimpay -f sql/schema.sql
+   npm run db:setup
+   npm run seed:catalog
+   ```
+   An existing database also needs the migrations in `sql/migrations/`, in order (each is safe to re-run):
+   ```bash
+   psql -U postgres -d claimpay -f sql/migrations/001_admin_revisions.sql
    ```
 
 4. **Run the Application:**
@@ -41,5 +46,20 @@ A production-ready Node.js, Express, and PostgreSQL backend for the ClaimPay set
    npm start
    ```
 
+The mobile app uses the `/api/v1/app` routes for claims, onboarding, profile, tracker, chat, plans, and guest sessions. Catalog rows live in PostgreSQL, not in the client.
+
+
 5. **Swagger Documentation:**
    Visit `http://localhost:3000/api/docs` in your browser.
+
+## Admin Panel (React)
+
+A React + Vite + Tailwind admin console lives in `admin/`. It talks to this API at `/api/v1` (Vite proxies `/api` to `localhost:3000` in dev).
+
+```bash
+npm run seed:admin          # create the SUPER_ADMIN from ADMIN_EMAIL / ADMIN_PASSWORD
+npm start                   # API on :3000
+cd admin && npm install && npm run dev   # admin on :5173
+```
+
+Pages: Dashboard, Settlements (create/edit/publish + eligibility questions & rules), Tracked Claims (status pipeline with history), Users (activate/deactivate, roles for SUPER_ADMIN), Categories, Audit Logs.
