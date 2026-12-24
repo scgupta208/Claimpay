@@ -4,6 +4,7 @@ export type TrackedStatus = 'READY_TO_FILE' | 'FILED' | 'UNDER_REVIEW' | 'PROCES
 export type QuestionType = 'YES_NO' | 'SINGLE_CHOICE' | 'MULTI_CHOICE' | 'TEXT' | 'DATE'
 export type Channel = 'IN_APP' | 'PUSH' | 'EMAIL'
 export type Audience = 'ALL' | 'SETTLEMENT' | 'CUSTOM'
+export type PushTopic = 'CLAIM_UPDATES' | 'PAYMENTS' | 'OPPORTUNITIES' | 'TIPS'
 
 export const CLAIM_STATUSES: ClaimStatus[] = ['PUBLISHED', 'DRAFT', 'ARCHIVED']
 /** The four tracking stages staff move a claim through. */
@@ -18,6 +19,12 @@ export const CHANNELS: { value: Channel; label: string }[] = [
   { value: 'PUSH', label: 'Push notification' },
   { value: 'IN_APP', label: 'In-app inbox' },
   { value: 'EMAIL', label: 'Email' },
+]
+export const PUSH_TOPICS: { value: PushTopic; label: string }[] = [
+  { value: 'CLAIM_UPDATES', label: 'Claim Updates' },
+  { value: 'PAYMENTS', label: 'Payment Notifications' },
+  { value: 'OPPORTUNITIES', label: 'New Opportunities' },
+  { value: 'TIPS', label: 'Tips & Reminders' },
 ]
 export const ROLES: Role[] = ['USER', 'ADMIN', 'SUPER_ADMIN']
 

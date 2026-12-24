@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
@@ -19,6 +20,7 @@ const {
   presentMessage,
   sessionFromUser,
 } = require('../lib/present');
+const notify = require('../services/notify');
 
 function signUser(user) {
   return jwt.sign(
@@ -104,16 +106,59 @@ function splitName(name) {
 
 exports.guest = async (req, res, next) => {
   try {
-    const passwordHash = await bcrypt.hash(`guest-${Date.now()}-${Math.random()}`, 10);
-    const inserted = await db.query(
-      `INSERT INTO users (email, password_hash, is_guest, auth_provider)
-       VALUES ($1, $2, true, 'guest')
-       RETURNING *`,
-      [`guest-${Date.now()}-${Math.random().toString(16).slice(2)}@guest.claimpay.local`, passwordHash],
-    );
-    const user = inserted.rows[0];
+    const rawDeviceId = req.body?.deviceId ?? req.body?.device_id;
+    const deviceId = typeof rawDeviceId === 'string' ? rawDeviceId.trim() : '';
+    if (rawDeviceId != null && (!deviceId || deviceId.length > 200)) {
+      return res.fail('deviceId must be a non-empty string of at most 200 characters', 400);
+    }
+
+    // Older clients do not send a device id, so they keep getting a new guest.
+    const deviceKey = deviceId || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const emailKey = deviceId
+      ? crypto.createHash('sha256').update(deviceId).digest('hex')
+      : deviceKey;
+    let user;
+    let created = true;
+    if (deviceId) {
+      const existing = await db.query(
+        `SELECT * FROM users
+         WHERE auth_provider = 'guest' AND provider_subject = $1`,
+        [deviceId],
+      );
+      if (existing.rows.length) {
+        user = existing.rows[0];
+        created = false;
+        if (!user.is_active) {
+          const reactivated = await db.query(
+            'UPDATE users SET is_active = true, updated_at = NOW() WHERE id = $1 RETURNING *',
+            [user.id],
+          );
+          user = reactivated.rows[0];
+        }
+      }
+    }
+
+    if (!user) {
+      const passwordHash = await bcrypt.hash(`guest-${deviceKey}-${Math.random()}`, 10);
+      const inserted = await db.query(
+        `INSERT INTO users (email, password_hash, is_guest, auth_provider, provider_subject)
+         VALUES ($1, $2, true, 'guest', $3)
+         ON CONFLICT (auth_provider, provider_subject) WHERE provider_subject IS NOT NULL
+         DO UPDATE SET is_active = true, updated_at = NOW()
+         RETURNING *, (xmax = 0) AS inserted`,
+        [`guest-${emailKey}@guest.claimpay.local`, passwordHash, deviceId || null],
+      );
+      const { inserted: wasInserted, ...row } = inserted.rows[0];
+      user = row;
+      created = Boolean(wasInserted);
+    }
+
     await ensureUserRows(user.id);
-    return res.success({ token: signUser(user), user, session: sessionFromUser(user) }, 'Guest session created', 201);
+    return res.success(
+      { token: signUser(user), user, session: sessionFromUser(user) },
+      created ? 'Guest session created' : 'Guest session restored',
+      created ? 201 : 200,
+    );
   } catch (err) {
     next(err);
   }
@@ -667,7 +712,7 @@ exports.listPendingPush = async (req, res, next) => {
        LIMIT 20`,
       [req.user.id],
     );
-    return res.success(result.rows);
+    return res.success(await notify.pendingPushAllowed(req.user.id, result.rows));
   } catch (err) {
     next(err);
   }

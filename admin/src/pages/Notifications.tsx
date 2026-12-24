@@ -4,7 +4,7 @@ import { useToast } from '../components/toast'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, PageHeader, Select, Table, Td, Textarea } from '../components/ui'
 import { api } from '../lib/api'
 import { formatDate, formatDateTime, humanize } from '../lib/format'
-import { CHANNELS, TRACKED_STATUSES, type Audience, type Broadcast, type Channel, type Claim, type ClaimDetail, type TrackedStatus } from '../lib/types'
+import { CHANNELS, PUSH_TOPICS, TRACKED_STATUSES, type Audience, type Broadcast, type Channel, type Claim, type ClaimDetail, type PushTopic, type TrackedStatus } from '../lib/types'
 import { useFetch } from '../lib/useFetch'
 
 const AUDIENCES: { value: Audience; label: string }[] = [
@@ -28,6 +28,7 @@ export default function Notifications() {
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
   const [channels, setChannels] = useState<Channel[]>(['PUSH', 'IN_APP'])
+  const [topic, setTopic] = useState<PushTopic>(preselected ? 'CLAIM_UPDATES' : 'OPPORTUNITIES')
   const [sending, setSending] = useState(false)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -41,6 +42,11 @@ export default function Notifications() {
   const showClaim = audience !== 'ALL'
   const ready = !needsClaim || claimId
   const stageKey = stages.join(',')
+
+  useEffect(() => {
+    if (audience === 'SETTLEMENT' || (audience === 'CUSTOM' && claimId)) setTopic('CLAIM_UPDATES')
+    else if (audience === 'ALL') setTopic('OPPORTUNITIES')
+  }, [audience, claimId])
 
   // How many customers the current audience reaches
   useEffect(() => {
@@ -74,6 +80,7 @@ export default function Notifications() {
         claim_id: showClaim && claimId ? claimId : null,
         stages: audience === 'CUSTOM' ? stages : [],
         channels,
+        topic,
       })
       toast(`Sent to ${reach} customer${reach === 1 ? '' : 's'}`)
       setTitle('')
@@ -155,6 +162,15 @@ export default function Notifications() {
             <Field label="Message">
               <Textarea required rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
             </Field>
+            <Field label="App push preference">
+              <Select value={topic} onChange={(e) => setTopic(e.target.value as PushTopic)}>
+                {PUSH_TOPICS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium text-slate-700">Delivery channels</legend>
               <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -165,7 +181,7 @@ export default function Notifications() {
                   </label>
                 ))}
               </div>
-              <p className="mt-1 text-xs text-slate-500">Each customer only gets the channels they have turned on in Settings.</p>
+              <p className="mt-1 text-xs text-slate-500">Push is sent only when the customer has the matching app push preference turned on. In-app inbox delivery is unchanged.</p>
               {offline.length > 0 && (
                 <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
                   {offline.map((c) => (c === 'PUSH' ? 'Push' : 'Email')).join(' and ')} delivery starts once{' '}

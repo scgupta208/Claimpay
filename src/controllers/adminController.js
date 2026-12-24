@@ -136,7 +136,7 @@ exports.updateUserClaimStatus = async (req, res, next) => {
     if (!TRACKED_STATUSES.includes(status)) return res.fail('Invalid status', 400);
 
     const existing = await db.query(
-      `SELECT uc.status, uc.reference_number, c.title, u.first_name, u.last_name, u.email
+      `SELECT uc.user_id, uc.claim_id, uc.status, uc.reference_number, c.title, u.first_name, u.last_name, u.email
        FROM user_claims uc JOIN claims c ON c.id = uc.claim_id JOIN users u ON u.id = uc.user_id
        WHERE uc.id = $1`,
       [req.params.id]
@@ -160,6 +160,13 @@ exports.updateUserClaimStatus = async (req, res, next) => {
 
     const label = { claim: before.title, reference: before.reference_number, customer: [before.first_name, before.last_name].filter(Boolean).join(' ') || before.email };
     await writeAudit(req, 'UPDATE_TRACKED_STATUS', 'user_claims', req.params.id, { ...label, status: before.status }, { ...label, status });
+    await notify.notifyClaimStatus({
+      userId: before.user_id,
+      claimTitle: before.title,
+      newStatus: status,
+      userClaimId: req.params.id,
+      claimId: before.claim_id,
+    });
 
     return res.success(result.rows[0], 'User claim status changed');
   } catch (err) {
@@ -694,11 +701,13 @@ exports.listBroadcasts = async (req, res, next) => {
 
 exports.sendBroadcast = async (req, res, next) => {
   try {
-    const { title, message, audience, claim_id = null, stages = [], channels = [] } = req.body;
+    const { title, message, audience, claim_id = null, stages = [], channels = [], topic = null } = req.body;
     if (!title?.trim() || !message?.trim()) return res.fail('Title and message are required', 400);
     const invalid = audienceError({ audience, claim_id, stages });
     if (invalid) return res.fail(invalid, 400);
     if (!channels.length || channels.some((c) => !notify.CHANNELS.includes(c))) return res.fail('Choose at least one delivery channel', 400);
+    const preference = notify.resolvePreference(topic, { audience, claim_id });
+    if (!preference) return res.fail('Choose which app push preference this message matches', 400);
 
     const recipients = await audienceIds({ audience, claim_id, stages });
     if (!recipients.length) return res.fail('Nobody matches this audience yet', 400);
@@ -711,7 +720,7 @@ exports.sendBroadcast = async (req, res, next) => {
     const b = broadcast.rows[0];
     const delivery = await notify.deliver(
       recipients,
-      { title: b.title, message: b.message, data: { broadcast_id: b.id, claim_id, scope: claim_id ? 'SETTLEMENT' : 'GENERAL' } },
+      { title: b.title, message: b.message, data: { broadcast_id: b.id, claim_id, scope: claim_id ? 'SETTLEMENT' : 'GENERAL', preference } },
       channels
     );
 
